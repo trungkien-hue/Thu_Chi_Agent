@@ -1,0 +1,12 @@
+**/**
+!src/**
+!appsscript.json
+
+node_modules/
+.git/
+.vscode/
+.DS_Store
+.clasp.json
+.claspignore
+README.md
+*.zip

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <title>Đăng nhập ThuChi Agent</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background: #f5f5f8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+      }
+      .card {
+        background: #ffffff;
+        padding: 24px 28px;
+        border-radius: 12px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+        width: 100%;
+        max-width: 420px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+      }
+      .sub {
+        margin: 0 0 16px;
+        font-size: 13px;
+        color: #666;
+      }
+      label {
+        font-size: 13px;
+        color: #333;
+        display: block;
+        margin-bottom: 4px;
+      }
+      input {
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid #ddd;
+        margin-bottom: 10px;
+        font-size: 14px;
+      }
+      input:focus {
+        outline: none;
+        border-color: #4a90e2;
+        box-shadow: 0 0 0 2px rgba(74,144,226,0.15);
+      }
+      button {
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .btn-primary {
+        background: #4a90e2;
+        color: #fff;
+      }
+      .btn-secondary {
+        background: #eee;
+        color: #333;
+      }
+      .btn-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .switch {
+        margin-top: 10px;
+        font-size: 13px;
+        color: #555;
+      }
+      .switch a {
+        color: #4a90e2;
+        cursor: pointer;
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .switch a:hover {
+        text-decoration: underline;
+      }
+      .msg {
+        margin-top: 8px;
+        font-size: 13px;
+      }
+      .msg.ok {
+        color: #2e7d32;
+      }
+      .msg.err {
+        color: #c62828;
+      }
+      .hidden {
+        display: none;
+      }
+      .small {
+        font-size: 11px;
+        color: #888;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>ThuChi Agent</h1>
+      <p class="sub">Đăng nhập hoặc đăng ký để sử dụng.</p>
+
+      <!-- FORM ĐĂNG NHẬP -->
+      <div id="loginBlock">
+        <label for="loginUsername">Tài khoản (email)</label>
+        <input id="loginUsername" autocomplete="username">
+
+        <label for="loginPassword">Mật khẩu</label>
+        <input id="loginPassword" type="password" autocomplete="current-password">
+
+        <div class="btn-row">
+          <button class="btn-primary" onclick="handleLogin()">Đăng nhập</button>
+        </div>
+
+        <div class="switch">
+          Chưa có tài khoản?
+          <a onclick="showRegister()">Đăng ký ngay</a>
+        </div>
+      </div>
+
+      <!-- FORM ĐĂNG KÝ -->
+      <div id="registerBlock" class="hidden">
+        <label for="regName">Họ tên</label>
+        <input id="regName">
+
+        <label for="regUsername">Tài khoản (email)</label>
+        <input id="regUsername" autocomplete="username">
+
+        <label for="regPassword">Mật khẩu</label>
+        <input id="regPassword" type="password" autocomplete="new-password">
+
+        <div class="btn-row">
+          <button class="btn-primary" onclick="handleRegister()">Đăng ký</button>
+          <button class="btn-secondary" onclick="showLogin()">Hủy</button>
+        </div>
+
+        <div class="switch">
+          Đã có tài khoản?
+          <a onclick="showLogin()">Đăng nhập</a>
+        </div>
+      </div>
+
+      <div id="msg" class="msg"></div>
+      <div class="small">
+        Sau khi đăng nhập thành công, thông tin user sẽ lưu trong <code>localStorage</code>.
+      </div>
+    </div>
+
+    <script>
+      function showLogin() {
+        document.getElementById('loginBlock').classList.remove('hidden');
+        document.getElementById('registerBlock').classList.add('hidden');
+        showMessage('');
+      }
+
+      function showRegister() {
+        document.getElementById('loginBlock').classList.add('hidden');
+        document.getElementById('registerBlock').classList.remove('hidden');
+        showMessage('');
+      }
+
+      function showMessage(text, type) {
+        const el = document.getElementById('msg');
+        el.textContent = text || '';
+        el.className = 'msg';
+        if (type === 'ok') el.classList.add('ok');
+        if (type === 'err') el.classList.add('err');
+      }
+
+      function handleLogin() {
+        const email = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value.trim();
+        if (!email || !password) {
+          showMessage('Vui lòng nhập đầy đủ Tài khoản (email) và Mật khẩu.', 'err');
+          return;
+        }
+        showMessage('Đang đăng nhập...', '');
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.ok) {
+              // Chuẩn hoá object user để index.html dùng
+              const u = res.user || {};
+              const toSave = {
+                username: u.username || u.email || email,
+                email: u.email || email,
+                name: u.name || email,
+                role: u.role || 'user'
+              };
+              try {
+                localStorage.setItem('tc_current_user', JSON.stringify(toSave));
+              } catch (e) {}
+
+              showMessage(res.message || 'Đăng nhập thành công!', 'ok');
+
+              // xin server render index.html và replace toàn bộ trang
+              google.script.run
+                .withSuccessHandler(function(html) {
+                  document.open();
+                  document.write(html);
+                  document.close();
+                })
+                .renderApp();
+
+            } else {
+              showMessage((res && res.message) || 'Đăng nhập thất bại.', 'err');
+            }
+          })
+          .withFailureHandler(function(err) {
+            showMessage('Lỗi hệ thống: ' + (err && err.message ? err.message : err), 'err');
+          })
+          .loginUser(email, password); // gọi hàm loginUser trong Auth.gs
+      }
+
+      function handleRegister() {
+        const name = document.getElementById('regName').value.trim();
+        const email = document.getElementById('regUsername').value.trim();
+        const password = document.getElementById('regPassword').value.trim();
+        if (!name || !email || !password) {
+          showMessage('Vui lòng nhập đầy đủ Họ tên, Tài khoản (email) và Mật khẩu.', 'err');
+          return;
+        }
+        showMessage('Đang tạo tài khoản...', '');
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.ok) {
+              showMessage(res.message || 'Đăng ký thành công!', 'ok');
+              setTimeout(function() {
+                showLogin();
+                document.getElementById('loginUsername').value = email;
+              }, 800);
+            } else {
+              showMessage((res && res.message) || 'Đăng ký thất bại.', 'err');
+            }
+          })
+          .withFailureHandler(function(err) {
+            showMessage('Lỗi hệ thống: ' + (err && err.message ? err.message : err), 'err');
+          })
+          // CHÚ Ý: nếu Auth.gs dùng registerUser(email, password, name)
+          .registerUser(email, password, name);
+      }
+
+      // Nếu localStorage đã có user thì auto điền sẵn email
+      (function initFromLocal() {
+        try {
+          const raw = localStorage.getItem('tc_current_user');
+          if (raw) {
+            const u = JSON.parse(raw);
+            if (u && (u.username || u.email)) {
+              const acc = u.username || u.email;
+              showMessage('Đã đăng nhập trước đó: ' + (u.name || acc), 'ok');
+              document.getElementById('loginUsername').value = acc;
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </body>
+</html>

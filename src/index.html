@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Thu–Chi Agent (GAS + Gemini)</title>
+
+  <style>
+    body{
+      font-family:system-ui,Segoe UI,Roboto,sans-serif;
+      max-width:820px;
+      margin:40px auto;
+      padding:0 16px;
+    }
+    .card{
+      border:1px solid #ddd;
+      border-radius:12px;
+      padding:16px;
+      margin:12px 0;
+    }
+    .row{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+    input,button,textarea{
+      padding:10px;
+      border:1px solid #ccc;
+      border-radius:10px;
+      font-size:14px;
+    }
+    button{cursor:pointer}
+    pre{
+      background:#f7f7f8;
+      padding:12px;
+      border-radius:10px;
+      overflow:auto;
+    }
+    .pill{
+      display:inline-block;
+      padding:4px 10px;
+      border:1px solid #ddd;
+      border-radius:999px;
+      margin-right:8px;
+      cursor:pointer;
+    }
+    .list{
+      white-space:pre-wrap;
+      background:#fbfbfc;
+      border:1px dashed #ddd;
+      border-radius:10px;
+      padding:12px;
+    }
+    .user-tag{
+      font-size:14px;
+      color:#333;
+      margin-bottom:8px;
+    }
+    .user-tag strong{color:#1976d2}
+  </style>
+</head>
+<body>
+  <h1>Thu–Chi Agent (GAS + Gemini)</h1>
+
+  <div class="card">
+    <h3>Thêm giao dịch / Hỏi AI báo cáo</h3>
+
+    <div class="user-tag">
+      Người dùng: <strong id="userDisplay">...</strong>
+      <button style="margin-left:8px;padding:4px 10px;border-radius:999px;font-size:12px"
+              onclick="handleLogout()">Đăng xuất</button>
+    </div>
+
+    <div class="row" style="margin-top:8px">
+      <textarea id="message" rows="3" style="flex:1" placeholder="vd: Chi 500k văn phòng phẩm hôm nay
+hoặc: Top 5 chi tháng 11, Liệt kê thu tháng 10, Thống kê thu tháng 11"></textarea>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="sendBtn">Gửi</button>
+    </div>
+    <div style="margin-top:10px">
+      <small>Ví dụ nhanh:
+        <span class="pill ex">Chi 200k mua văn phòng phẩm hôm nay</span>
+        <span class="pill ex">Thu 1.5tr dự án X chuyển khoản</span>
+        <span class="pill ex">Chi marketing 2tr tuần này, meta ads</span>
+        <span class="pill ex">Tổng Thu/Chi tháng 11</span>
+        <span class="pill ex">Thống kê thu tháng 11</span>
+        <span class="pill ex">Top 5 chi tháng 11</span>
+        <span class="pill ex">Liệt kê chi tháng 11</span>
+      </small>
+    </div>
+
+    <div id="listOut" class="list" style="display:none"></div>
+    <pre id="rs"></pre>
+  </div>
+
+<script>
+let busy = false;
+window.TC_CURRENT_USER = {}; // sẽ set sau khi DOM load
+
+// đọc user từ localStorage và hiển thị tên
+document.addEventListener('DOMContentLoaded', function () {
+  let u = null;
+  try {
+    const raw = localStorage.getItem('tc_current_user');
+    if (raw) u = JSON.parse(raw);
+  } catch (e) {
+    // nếu trình duyệt chặn localStorage thì bỏ qua
+  }
+
+  // nếu không có user => reload lại để Apps Script chạy doGet() trả auth.html
+  if (!u || (!u.username && !u.email)) {
+    window.location.reload(); // FIX: không dùng split('?')[0] nữa
+    return;
+  }
+
+  window.TC_CURRENT_USER = u;
+  const el = document.getElementById('userDisplay');
+  if (el) {
+    el.textContent = u.name || u.username || u.email;
+  }
+});
+
+// click ví dụ nhanh
+document.addEventListener('click', (e)=>{
+  if (e.target.classList.contains('ex')){
+    document.getElementById('message').value = e.target.textContent.trim();
+  }
+});
+
+document.getElementById('sendBtn').addEventListener('click', () => {
+  if (busy) return;
+  busy = true;
+  const btn = document.getElementById('sendBtn');
+  const out = document.getElementById('rs');
+  const listOut = document.getElementById('listOut');
+  const message = document.getElementById('message').value.trim();
+
+  const currentUser =
+    (window.TC_CURRENT_USER &&
+      (window.TC_CURRENT_USER.name ||
+       window.TC_CURRENT_USER.username ||
+       window.TC_CURRENT_USER.email)) || '';
+
+  listOut.style.display = 'none';
+  listOut.textContent = '';
+  out.textContent = '';
+
+  if (!message){
+    out.textContent = 'Nhập nội dung trước đã nha!';
+    busy=false;
+    return;
+  }
+
+  btn.disabled = true;
+  out.textContent = 'Đang xử lý...';
+
+  google.script.run
+    .withSuccessHandler(d => {
+      if (d && Array.isArray(d.items)) {
+        const header = `${d.mode==='top'?'Top':''} ${d.kind==='all'?'thu+chi':d.kind} ${d.month} (${d.count}/${d.totalFound})`;
+        const lines = d.items.map((it,i)=>{
+          const amt  = (it.amount||0).toLocaleString('vi-VN');
+          const who  = it.user   ? ` – ${it.user}`   : '';
+          const src  = it.source ? ` [${it.source}]` : '';
+          const note = it.note   ? ` • ${it.note}`   : '';
+          return `${i+1}. ${it.date} – ${it.category} (${it.type}) : ${amt}${src}${who}${note}  #${it.id}`;
+        }).join('\n');
+        listOut.textContent = header + '\n' + lines;
+        listOut.style.display = 'block';
+        out.textContent = '';
+      } else {
+        out.textContent = JSON.stringify(d, null, 2);
+      }
+      busy = false; btn.disabled = false;
+    })
+    .withFailureHandler(err => {
+      out.textContent = 'ScriptError: ' + (err && err.message ? err.message : String(err));
+      busy = false; btn.disabled = false;
+    })
+    .smartHandle(message, currentUser);
+});
+
+function handleLogout() {
+  // xoá thông tin user
+  try { localStorage.removeItem('tc_current_user'); } catch(e){}
+
+  // reload lại frame hiện tại -> Apps Script gọi lại doGet() -> trả về auth.html
+  window.location.reload(); // FIX: không dùng split('?')[0] nữa
+}
+</script>
+
+</body>
+</html>
